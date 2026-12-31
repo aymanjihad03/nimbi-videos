@@ -1,0 +1,12 @@
+const http=require('http'),fs=require('fs'),{chromium}=require('playwright'),{spawn}=require('child_process');
+const [,,mode,part,a,b,o]=process.argv;const rd=f=>fs.readFileSync(__dirname+'/'+f,'utf8');
+(async()=>{const br=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-web-security']});const p=await br.newPage();p.on('console',m=>console.log('>',m.text()));p.on('pageerror',e=>console.log('ERR',e.stack||e));
+let sink;const sv=http.createServer((q,r)=>{r.setHeader('Access-Control-Allow-Origin','*');if(q.method!='POST'){r.setHeader('content-type','text/html');return r.end('<!doctype html><body>')}const c=[];q.on('data',d=>c.push(d));q.on('end',async()=>{await sink(q.url,Buffer.concat(c));r.end('k')})}).listen(0);const port=sv.address().port;
+await p.goto(`http://localhost:${port}/`);await p.evaluate(async()=>{await document.fonts.load('900 50px "Archivo Black"')});
+await p.addScriptTag({content:['eng.js','cast.js','shots.js',...(fs.existsSync(__dirname+'/thumb.js')?['thumb.js']:[])].map(rd).join('\n')});
+await p.evaluate(([n,t])=>init(n,t),[+part,JSON.parse(rd(`tl${part}.json`))]);
+const send=`c=>new Promise(r=>out.toBlob(async b=>{await fetch('/'+c,{method:'POST',body:b});r()},'image/jpeg',.95))`;
+if(mode=='still'){sink=async(u,d)=>fs.writeFileSync(`${o}/${u.slice(1)}.jpg`,d);const fr=a=='shots'?await p.evaluate(b=>SH.map((s,i)=>Math.floor((Math.max(0,s.t)*(1-b)+(SH[i+1]?SH[i+1].t:TL.dur-.5)*b)*30)),+b):a.split(',').map(Number);const t0=Date.now();for(const n of fr)await p.evaluate(`(async()=>{frame(${n});await(${send})('${part}_'+String(${n}).padStart(5,'0'))})()`);console.log(fr.length,'frames',(Date.now()-t0)/fr.length,'ms each')}
+else if(mode=='thumb'){sink=async(u,d)=>fs.writeFileSync(`${o}/${u.slice(1)}.jpg`,d);await p.evaluate(`(async()=>{thumb(${part});await(${send})('thumb${part}')})()`)}
+else{const tmp=o.replace('.mp4','.tmp.mp4');const ff=spawn('ffmpeg',['-v','error','-y','-f','image2pipe','-c:v','mjpeg','-framerate','30','-i','-','-c:v','libx264','-preset','veryfast','-crf','19','-pix_fmt','yuv420p','-vf','scale=in_range=full:out_range=tv','-colorspace','bt709','-g','60','-video_track_timescale','15360',tmp],{stdio:['pipe','inherit','inherit']});sink=(u,d)=>new Promise(r=>ff.stdin.write(d,r));for(let n=+a;n<+b;n++)await p.evaluate(`(async()=>{frame(${n});await(${send})('f')})()`);ff.stdin.end();await new Promise(r=>ff.on('close',c=>{if(c==0)fs.renameSync(tmp,o);r()}));console.log('done',o)}
+await br.close();sv.close()})()
